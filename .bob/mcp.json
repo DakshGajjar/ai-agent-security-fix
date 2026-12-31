@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "attack-simulator": {
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": ["${workspaceFolder}\\simulator\\mcp_server.py"]
+    }
+  }
+}
