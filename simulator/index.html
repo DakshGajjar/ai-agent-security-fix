@@ -58,6 +58,10 @@
   .advice { color:var(--amber); font-size:13px; margin:6px 0 0; }
   .hist { display:flex; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .hist .yes { color:var(--green); font-weight:600; } .hist .no { color:var(--red); font-weight:600; }
+  .stat b { display:block; font-size:28px; } .stat.bad b { color:var(--red); } .stat.good b { color:var(--green); }
+  a.ok { display:inline-block; background:var(--green); color:#04210f; text-decoration:none; border-radius:8px; padding:9px 18px; font:600 14px system-ui; }
+  .kind { min-width:130px; color:var(--muted); } .kind.attack { color:var(--red); } .kind.model_asked { color:var(--amber); }
+  .kind.approval_requested, .kind.decision { color:var(--blue); } .when { min-width:90px; color:var(--muted); font-family:ui-monospace, Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -102,6 +106,18 @@
     <p class="muted">If nobody answers within 2 minutes, the answer is NO.</p>
     <h2>Decisions so far</h2>
     <div id="history"></div>
+  </section>
+  <section class="tab" id="tab-report">
+    <h2 style="margin-top:0">Report for the point of contact</h2>
+    <div class="grid" id="summary"></div>
+    <div class="actions" style="margin:14px 0">
+      <a class="ok" href="/report.html" download="attack-report.html">Download report (HTML, ready to email)</a>
+      <a class="ok" href="/report.json" download="attack-report.json">Download data (JSON)</a>
+    </div>
+    <h2>Attack paths</h2>
+    <div id="report-paths"></div>
+    <h2>Timeline (the audit trail)</h2>
+    <div class="card" id="timeline"></div>
   </section>
 </main>
 
@@ -148,7 +164,7 @@ function renderAttack(attack) {
 }
 
 // ---- tabs -------------------------------------------------------------------
-const TABS = [{ id: "red", label: "Red team (attack)" }, { id: "blue", label: "Blue team (approve)" }];
+const TABS = [{ id: "red", label: "Red team (attack)" }, { id: "blue", label: "Blue team (approve)" }, { id: "report", label: "Report (timeline and export)" }];
 function showTab(id) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + id));
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
@@ -208,6 +224,27 @@ function renderBlue(state) {
     el("span", { class: "muted" }, `by ${item.by}`))) : [el("p", { class: "muted" }, "No decisions yet.")]));
 }
 
+// ---- report -------------------------------------------------------------------
+function renderReport(state) {
+  const steps = state.attacks.flatMap((a) => a.steps);
+  const count = (status) => steps.filter((s) => s.status === status).length;
+  const yes = state.approvals.filter((a) => a.status === "approved").length;
+  const no = state.approvals.filter((a) => a.status === "denied").length;
+  const stat = (value, label, kind = "") => el("div", { class: "card stat " + kind }, el("b", {}, value), label);
+  $("#summary").replaceChildren(
+    stat(state.attacks.length, "attacks fired"),
+    stat(count("blocked"), "actions blocked", "bad"),
+    stat(count("allowed"), "actions allowed", "good"),
+    stat(`${yes} / ${no}`, "approved / denied by a person"));
+  $("#report-paths").replaceChildren(...(state.attacks.length ? state.attacks.slice().reverse().map(renderAttack)
+    : [el("p", { class: "muted" }, "No attacks yet.")]));
+  $("#timeline").replaceChildren(...(state.events.length ? state.events.map((ev) => el("div", { class: "hist" },
+    el("span", { class: "when" }, ev.time.slice(11, 23)),
+    el("span", { class: "kind " + ev.kind }, `#${ev.attack} ${ev.kind}`),
+    el("span", { class: ev.data.status === "blocked" ? "no" : ev.data.status === "allowed" ? "yes" : "" }, ev.text)))
+    : [el("p", { class: "muted" }, "The trail is empty.")]));
+}
+
 let last = "";
 async function refresh() {
   const state = await api("/api/state");
@@ -224,6 +261,7 @@ async function refresh() {
   results.replaceChildren(...(state.attacks.length ? state.attacks.slice().reverse().map(renderAttack)
     : [el("p", { class: "muted" }, "Nothing fired yet. Pick a preset above and press “Fire the attack”.")]));
   renderBlue(state);
+  renderReport(state);
 }
 showTab(TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "red");
 refresh();

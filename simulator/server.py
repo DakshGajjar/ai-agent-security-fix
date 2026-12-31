@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .attacks import PRESETS
 from .engine import Simulator
+from .report import build_html
 
 HOST, PORT = "127.0.0.1", 8765
 PAGE = Path(__file__).with_name("index.html")
@@ -41,10 +42,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # keep the terminal quiet
 
-    def _send(self, code, body, content_type="application/json"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    def _send(self, code, body, content_type="application/json", download=None):
+        data = body if isinstance(body, bytes) else json.dumps(body, indent=2 if download else None).encode()
         self.send_response(code)
         self.send_header("Content-Type", content_type + "; charset=utf-8")
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{download}"')
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -55,6 +58,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE.read_bytes(), "text/html")
         elif self.path == "/api/state":
             self._send(200, {"presets": PRESETS, **SIM.snapshot()})
+        elif self.path == "/report.html":
+            self._send(200, build_html(SIM.snapshot()).encode(), "text/html", download="attack-report.html")
+        elif self.path == "/report.json":
+            self._send(200, SIM.snapshot(), download="attack-report.json")
         else:
             self._send(404, {"error": "not found"})
 
