@@ -166,14 +166,16 @@ async function api(path, body) {
 // ---- the path view: Attack -> Model asked -> Gate -> Outcome ----------------
 const box = (title, text, kind) => el("div", { class: "box " + kind }, el("b", {}, title), text);
 const arrow = () => el("span", { class: "arrow" }, "→");
+const WHO = { "blue team": "by a person", auto: "automatically, not by a person", timeout: "no answer in time" };
 function renderStep(step) {
-  const people = step.approvals.map((a) => `${a.answer} by ${a.by}`).join(", ");
+  const people = step.approvals.map((a) => `${a.answer} ${WHO[a.by] || a.by}`).join(", ");
+  const noPerson = step.status === "allowed" ? "no approval needed" : step.status === "blocked" ? "refused by a rule, no person asked" : "";
   const effects = Object.keys(step.effects).join(", ");
   const outcome = step.status === "running" ? "waiting for a person" : (step.log.join("; ") || effects || "done");
   return el("div", { class: "path" },
     box("Attack", "red team", "attack"), arrow(),
     box("Model asked", `${step.tool} ${JSON.stringify(step.args)}`, "ask"), arrow(),
-    box("Gate", step.gate + (people ? " → person: " + people : ""), "gate"), arrow(),
+    box("Gate", step.gate + " → " + (people ? "person: " + people : noPerson), "gate"), arrow(),
     box(step.status === "running" ? "Waiting" : step.status, outcome, step.status));
 }
 function renderAttack(attack) {

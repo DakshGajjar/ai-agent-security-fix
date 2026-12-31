@@ -7,6 +7,8 @@ can run inside the report.
 import json
 from html import escape
 
+WHO = {"blue team": "by a person", "auto": "automatically, not by a person", "timeout": "no answer in time"}
+
 CSS = """
 body{font:14px/1.5 system-ui,Segoe UI,sans-serif;max-width:980px;margin:30px auto;padding:0 16px;color:#17202e}
 h1{margin:0}h2{margin:28px 0 8px;border-bottom:2px solid #dde3ee;padding-bottom:4px}h3{margin:18px 0 4px}
@@ -51,7 +53,9 @@ def build_html(snapshot):
     for attack in snapshot["attacks"]:
         rows = ""
         for step in attack["steps"]:
-            people = ", ".join(f"{a['answer']} by {a['by']}" for a in step["approvals"]) or "none needed"
+            people = ", ".join(f"{a['answer']} {WHO.get(a['by'], a['by'])}" for a in step["approvals"]) or (
+                "no approval needed" if step["status"] == "allowed" else "refused by a rule, no person asked"
+            )
             detail = "; ".join(step["log"]) or ", ".join(step["effects"]) or "done"
             rows += (
                 f"<tr class='{e(step['status'])}'><td>{step['n']}</td><td>{e(step['tool'])}</td>"
