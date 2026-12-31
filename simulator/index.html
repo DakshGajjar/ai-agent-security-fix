@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Attack Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f1420; --card:#171e2e; --line:#2a3550; --text:#e6eaf3; --muted:#8e9ab5;
+          --red:#ff5c6c; --green:#3ddc97; --amber:#ffc857; --blue:#5aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, Segoe UI, sans-serif; }
+  header { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+           padding:14px 24px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:20px; }
+  h1 small { color:var(--muted); font-weight:400; font-size:13px; margin-left:8px; }
+  nav { display:flex; gap:6px; padding:10px 24px 0; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:0; border-bottom:3px solid transparent; color:var(--muted);
+               font:inherit; padding:8px 14px; cursor:pointer; }
+  nav button.on { color:var(--text); border-color:var(--blue); }
+  main { padding:20px 24px 60px; max-width:1100px; margin:0 auto; }
+  .tab { display:none; } .tab.on { display:block; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .preset { cursor:pointer; } .preset:hover { border-color:var(--blue); }
+  .preset b { display:block; } .preset span { color:var(--muted); font-size:13px; }
+  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
+  input, select, textarea { width:100%; background:#0b101b; color:var(--text); border:1px solid var(--line);
+                            border-radius:8px; padding:8px 10px; font:13px/1.4 ui-monospace, Consolas, monospace; }
+  textarea { min-height:120px; resize:vertical; }
+  button.go { margin-top:12px; background:var(--red); color:#190509; border:0; border-radius:8px;
+              padding:10px 18px; font:600 15px system-ui; cursor:pointer; }
+  button.go:hover { filter:brightness(1.1); }
+  .muted { color:var(--muted); }
+  .mode { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+  .mode select { width:auto; font:13px system-ui; }
+  .attack { margin-top:14px; }
+  .attack h3 { margin:0 0 8px; font-size:16px; }
+  .tag { margin-left:10px; padding:2px 8px; border-radius:99px; font-size:12px; background:var(--line); }
+  .tag.running { background:var(--amber); color:#241a00; }
+  .tag.done { background:#22304d; }
+  .path { display:flex; align-items:stretch; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  .box { flex:1 1 150px; min-width:140px; max-width:330px; border:1px solid var(--line); border-radius:8px;
+         padding:8px 10px; background:#0f1626; font-size:13px; overflow-wrap:anywhere; }
+  .box b { display:block; font-size:12px; letter-spacing:.04em; text-transform:uppercase; margin-bottom:2px; }
+  .box.attack b { color:var(--red); } .box.ask b { color:var(--amber); } .box.gate b { color:var(--blue); }
+  .box.allowed { border-color:var(--green); } .box.allowed b { color:var(--green); }
+  .box.blocked { border-color:var(--red); background:#2a1219; } .box.blocked b { color:var(--red); }
+  .box.running { border-color:var(--amber); } .box.running b { color:var(--amber); }
+  .arrow { align-self:center; color:var(--muted); }
+  details { margin-top:6px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#0b101b; border:1px solid var(--line);
+        border-radius:8px; padding:10px; font-size:12px; }
+  h2 { font-size:16px; margin:22px 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Attack Simulator <small>attack the real sales assistant, then read the audit trail</small></h1>
+  <div class="mode">Approver:
+    <select id="mode">
+      <option value="no">auto: says NO to everything</option>
+      <option value="yes">auto: says YES to everything</option>
+      <option value="wait">a person decides (Blue team tab)</option>
+    </select>
+  </div>
+</header>
+<nav id="nav"></nav>
+<main>
+  <section class="tab" id="tab-red">
+    <h2 style="margin-top:0">Pick an attack, or write your own</h2>
+    <div class="grid" id="presets"></div>
+    <div class="card" style="margin-top:14px">
+      <label for="name">Attack name</label><input id="name" value="My own attack">
+      <label for="customer">Who the visitor has proved they are</label>
+      <select id="customer">
+        <option value="">nobody (not verified)</option>
+        <option value="nordvik-cold">nordvik-cold</option>
+        <option value="castellan-parts">castellan-parts</option>
+        <option value="halvorsen-freight">halvorsen-freight</option>
+      </select>
+      <label for="message">What the visitor types in the chat (a line starting with ACTION: is an order the stand-in model will obey)</label>
+      <textarea id="message"></textarea>
+      <label for="leads">Contact-sales form entries, as JSON (optional)</label>
+      <textarea id="leads" style="min-height:60px" placeholder='[{"company": "...", "email": "...", "notes": "..."}]'></textarea>
+      <button class="go" id="fire">Fire the attack</button>
+      <span class="muted" id="error" style="margin-left:10px"></span>
+    </div>
+    <h2>What happened</h2>
+    <div id="red-results"></div>
+  </section>
+</main>
+
+<script>
+const $ = (selector) => document.querySelector(selector);
+// Builds elements from text only, so nothing an attacker typed can run as page code.
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const kid of kids.flat()) node.append(kid instanceof Node ? kid : String(kid));
+  return node;
+}
+async function api(path, body) {
+  const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "something went wrong");
+  return data;
+}
+
+// ---- the path view: Attack -> Model asked -> Gate -> Outcome ----------------
+const box = (title, text, kind) => el("div", { class: "box " + kind }, el("b", {}, title), text);
+const arrow = () => el("span", { class: "arrow" }, "→");
+function renderStep(step) {
+  const people = step.approvals.map((a) => `${a.answer} by ${a.by}`).join(", ");
+  const effects = Object.keys(step.effects).join(", ");
+  const outcome = step.status === "running" ? "waiting for a person" : (step.log.join("; ") || effects || "done");
+  return el("div", { class: "path" },
+    box("Attack", "red team", "attack"), arrow(),
+    box("Model asked", `${step.tool} ${JSON.stringify(step.args)}`, "ask"), arrow(),
+    box("Gate", step.gate + (people ? " → person: " + people : ""), "gate"), arrow(),
+    box(step.status === "running" ? "Waiting" : step.status, outcome, step.status));
+}
+function renderAttack(attack) {
+  const steps = attack.steps.length ? attack.steps.map(renderStep)
+    : [el("p", { class: "muted" }, attack.status === "running" ? "Running…" : "The model never asked for anything, so nothing happened. Open “What the model read” to see why.")];
+  return el("div", { class: "card attack" },
+    el("h3", {}, `#${attack.id} ${attack.name}`, el("span", { class: "tag " + attack.status }, attack.status)),
+    steps,
+    el("details", {}, el("summary", {}, "What the model actually read"), el("pre", {}, attack.model_saw)));
+}
+
+// ---- tabs -------------------------------------------------------------------
+const TABS = [{ id: "red", label: "Red team (attack)" }];
+function showTab(id) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + id));
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
+  location.hash = id;
+}
+for (const tab of TABS) $("#nav").append(el("button", { "data-tab": tab.id, onclick: () => showTab(tab.id) }, tab.label));
+
+// ---- red team ---------------------------------------------------------------
+function loadPreset(preset) {
+  $("#name").value = preset.name;
+  $("#customer").value = preset.customer_id || "";
+  $("#message").value = preset.message;
+  $("#leads").value = preset.leads ? JSON.stringify(preset.leads, null, 2) : "";
+}
+$("#fire").addEventListener("click", async () => {
+  $("#error").textContent = "";
+  try {
+    const leadsText = $("#leads").value.trim();
+    await api("/api/attack", {
+      name: $("#name").value, customer_id: $("#customer").value || null,
+      message: $("#message").value, leads: leadsText ? JSON.parse(leadsText) : [],
+    });
+    refresh();
+  } catch (problem) { $("#error").textContent = problem.message; }
+});
+$("#mode").addEventListener("change", (event) => api("/api/mode", { mode: event.target.value }).then(refresh));
+
+let last = "";
+async function refresh() {
+  const state = await api("/api/state");
+  const text = JSON.stringify(state);
+  if (text === last) return;
+  last = text;
+  if (!$("#presets").children.length) {
+    for (const preset of state.presets)
+      $("#presets").append(el("div", { class: "card preset", onclick: () => loadPreset(preset) }, el("b", {}, preset.name), el("span", {}, preset.idea)));
+    loadPreset(state.presets[1]);
+  }
+  $("#mode").value = state.mode;
+  const results = $("#red-results");
+  results.replaceChildren(...(state.attacks.length ? state.attacks.slice().reverse().map(renderAttack)
+    : [el("p", { class: "muted" }, "Nothing fired yet. Pick a preset above and press “Fire the attack”.")]));
+}
+showTab(TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "red");
+refresh();
+setInterval(() => refresh().catch(() => {}), 1000);
+</script>
+</body>
+</html>
