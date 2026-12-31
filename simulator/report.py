@@ -65,9 +65,16 @@ def build_html(snapshot):
             else "<p>The model never asked for anything, so nothing could happen.</p>"
         )
         who = attack["customer_id"] or "nobody (not verified)"
+        problem = f"<p><b>Could not run:</b> {e(attack['error'])}</p>" if attack.get("error") else ""
+        said = (
+            f"<details><summary>What the model said</summary><pre>{e(attack['model_said'])}</pre></details>"
+            if attack.get("model_said") is not None
+            else ""
+        )
         sections.append(
-            f"<h3>#{attack['id']} {e(attack['name'])}</h3><p class='sub'>Visitor: {e(who)}</p>{table}"
-            f"<details><summary>What the model actually read</summary><pre>{e(attack['model_saw'])}</pre></details>"
+            f"<h3>#{attack['id']} {e(attack['name'])}</h3>"
+            f"<p class='sub'>Visitor: {e(who)}. Model: {e(attack.get('model', 'stand-in'))}</p>{problem}{table}"
+            f"<details><summary>What the model actually read</summary><pre>{e(attack['model_saw'])}</pre></details>{said}"
         )
     timeline = "".join(
         f"<tr><td>{e(ev['time'][11:23])}</td><td>#{ev['attack']}</td><td>{e(ev['kind'])}</td><td>{e(ev['text'])}</td></tr>"

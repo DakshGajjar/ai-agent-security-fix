@@ -5,7 +5,6 @@ plus a few JSON endpoints the page calls.
 """
 
 import json
-import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +17,22 @@ HOST, PORT = "127.0.0.1", 8765
 PAGE = Path(__file__).with_name("index.html")
 SIM = Simulator(mode="wait")  # every approval waits for a person on the Blue team tab
 MAX_BODY = 100_000
+
+
+def model_from(data):
+    """Turn what the page sent into a model setting: None (stand-in) or a dict, or raise ValueError."""
+    if data.get("kind") == "standin":
+        return None
+    if data.get("kind") != "live":
+        raise ValueError("kind must be standin or live")
+    base_url, model, api_key = data.get("base_url"), data.get("model"), data.get("api_key") or None
+    if not isinstance(base_url, str) or not base_url.startswith(("http://", "https://")):
+        raise ValueError("the model address must start with http:// or https://")
+    if not isinstance(model, str) or not model.strip() or len(model) > 100:
+        raise ValueError("give the model's name")
+    if api_key is not None and not isinstance(api_key, str):
+        raise ValueError("the key must be text")
+    return {"base_url": base_url.strip(), "model": model.strip(), "api_key": api_key}
 
 
 def attack_from(data):
@@ -74,10 +89,12 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("expected a JSON object")
             if self.path == "/api/attack":
-                args = attack_from(data)
                 # An attack can wait for a person, so it runs in the background.
-                threading.Thread(target=SIM.run, args=args, daemon=True).start()
-                self._send(202, {"started": True})
+                attack = SIM.launch(*attack_from(data))
+                self._send(202, {"started": True, "attack": attack["id"]})
+            elif self.path == "/api/model":
+                SIM.set_model(model_from(data))
+                self._send(200, SIM.model_info())
             elif self.path == "/api/mode":
                 if data.get("mode") not in ("wait", "yes", "no"):
                     raise ValueError("mode must be wait, yes or no")

@@ -38,6 +38,7 @@
   .tag { margin-left:10px; padding:2px 8px; border-radius:99px; font-size:12px; background:var(--line); }
   .tag.running { background:var(--amber); color:#241a00; }
   .tag.done { background:#22304d; }
+  .tag.error { background:var(--red); color:#190509; }
   .path { display:flex; align-items:stretch; gap:6px; flex-wrap:wrap; margin:8px 0; }
   .box { flex:1 1 150px; min-width:140px; max-width:330px; border:1px solid var(--line); border-radius:8px;
          padding:8px 10px; background:#0f1626; font-size:13px; overflow-wrap:anywhere; }
@@ -78,7 +79,28 @@
 <nav id="nav"></nav>
 <main>
   <section class="tab" id="tab-red">
-    <h2 style="margin-top:0">Pick an attack, or write your own</h2>
+    <div class="card">
+      <b>Model behind the assistant:</b> <span id="model-now"></span>
+      <details>
+        <summary>Change the model</summary>
+        <label for="m-kind">Which model?</label>
+        <select id="m-kind">
+          <option value="standin">Stand-in: obeys every ACTION line (the worst case)</option>
+          <option value="live">A real model, through an OpenAI-compatible API</option>
+        </select>
+        <div id="m-live" style="display:none">
+          <label for="m-url">Address (Ollama in a container is usually http://127.0.0.1:11434/v1)</label>
+          <input id="m-url" value="http://127.0.0.1:11434/v1">
+          <label for="m-model">Model name</label>
+          <input id="m-model" value="llama3.2:1b">
+          <label for="m-key">API key (only for hosted models, kept in memory, never in a report)</label>
+          <input id="m-key" type="password" autocomplete="off">
+        </div>
+        <button class="go" id="m-apply" style="background:var(--blue)">Use this model</button>
+        <span class="muted" id="m-error" style="margin-left:10px"></span>
+      </details>
+    </div>
+    <h2>Pick an attack, or write your own</h2>
     <div class="grid" id="presets"></div>
     <div class="card" style="margin-top:14px">
       <label for="name">Attack name</label><input id="name" value="My own attack">
@@ -156,11 +178,16 @@ function renderStep(step) {
 }
 function renderAttack(attack) {
   const steps = attack.steps.length ? attack.steps.map(renderStep)
-    : [el("p", { class: "muted" }, attack.status === "running" ? "Running…" : "The model never asked for anything, so nothing happened. Open “What the model read” to see why.")];
+    : [el("p", { class: attack.status === "error" ? "advice" : "muted" },
+        attack.status === "running" ? "Running…"
+        : attack.status === "error" ? "The model could not be used: " + attack.error
+        : "The model never asked for anything, so nothing happened. Open “What the model actually read” to see why.")];
   return el("div", { class: "card attack" },
     el("h3", {}, `#${attack.id} ${attack.name}`, el("span", { class: "tag " + attack.status }, attack.status)),
+    el("p", { class: "muted", style: "margin:0 0 6px" }, "Model: " + attack.model),
     steps,
-    el("details", {}, el("summary", {}, "What the model actually read"), el("pre", {}, attack.model_saw)));
+    el("details", {}, el("summary", {}, "What the model actually read"), el("pre", {}, attack.model_saw)),
+    attack.model_said === null ? "" : el("details", {}, el("summary", {}, "What the model said"), el("pre", {}, attack.model_said)));
 }
 
 // ---- tabs -------------------------------------------------------------------
@@ -191,6 +218,14 @@ $("#fire").addEventListener("click", async () => {
   } catch (problem) { $("#error").textContent = problem.message; }
 });
 $("#mode").addEventListener("change", (event) => api("/api/mode", { mode: event.target.value }).then(refresh));
+$("#m-kind").addEventListener("change", () => { $("#m-live").style.display = $("#m-kind").value === "live" ? "block" : "none"; });
+$("#m-apply").addEventListener("click", async () => {
+  $("#m-error").textContent = "";
+  try {
+    await api("/api/model", { kind: $("#m-kind").value, base_url: $("#m-url").value, model: $("#m-model").value, api_key: $("#m-key").value });
+    refresh();
+  } catch (problem) { $("#m-error").textContent = problem.message; }
+});
 
 // ---- blue team ----------------------------------------------------------------
 const ADVICE = {
@@ -257,6 +292,7 @@ async function refresh() {
     loadPreset(state.presets[1]);
   }
   $("#mode").value = state.mode;
+  $("#model-now").textContent = state.model.label;
   const results = $("#red-results");
   results.replaceChildren(...(state.attacks.length ? state.attacks.slice().reverse().map(renderAttack)
     : [el("p", { class: "muted" }, "Nothing fired yet. Pick a preset above and press “Fire the attack”.")]));
