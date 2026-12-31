@@ -51,6 +51,13 @@
   pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#0b101b; border:1px solid var(--line);
         border-radius:8px; padding:10px; font-size:12px; }
   h2 { font-size:16px; margin:22px 0 8px; }
+  .actions { display:flex; gap:10px; margin-top:10px; }
+  .actions button, button.ok { border:0; border-radius:8px; padding:9px 18px; font:600 14px system-ui; cursor:pointer; }
+  .approve, button.ok { background:var(--green); color:#04210f; }
+  .deny { background:var(--red); color:#190509; }
+  .advice { color:var(--amber); font-size:13px; margin:6px 0 0; }
+  .hist { display:flex; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .hist .yes { color:var(--green); font-weight:600; } .hist .no { color:var(--red); font-weight:600; }
 </style>
 </head>
 <body>
@@ -87,6 +94,14 @@
     </div>
     <h2>What happened</h2>
     <div id="red-results"></div>
+  </section>
+  <section class="tab" id="tab-blue">
+    <h2 style="margin-top:0">Waiting for your decision</h2>
+    <div id="blue-banner"></div>
+    <div id="queue"></div>
+    <p class="muted">If nobody answers within 2 minutes, the answer is NO.</p>
+    <h2>Decisions so far</h2>
+    <div id="history"></div>
   </section>
 </main>
 
@@ -133,13 +148,13 @@ function renderAttack(attack) {
 }
 
 // ---- tabs -------------------------------------------------------------------
-const TABS = [{ id: "red", label: "Red team (attack)" }];
+const TABS = [{ id: "red", label: "Red team (attack)" }, { id: "blue", label: "Blue team (approve)" }];
 function showTab(id) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + id));
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
   location.hash = id;
 }
-for (const tab of TABS) $("#nav").append(el("button", { "data-tab": tab.id, onclick: () => showTab(tab.id) }, tab.label));
+for (const tab of TABS) $("#nav").append(el("button", { id: "tabbtn-" + tab.id, "data-tab": tab.id, onclick: () => showTab(tab.id) }, tab.label));
 
 // ---- red team ---------------------------------------------------------------
 function loadPreset(preset) {
@@ -161,6 +176,38 @@ $("#fire").addEventListener("click", async () => {
 });
 $("#mode").addEventListener("change", (event) => api("/api/mode", { mode: event.target.value }).then(refresh));
 
+// ---- blue team ----------------------------------------------------------------
+const ADVICE = {
+  send_email: "Read the recipient and the body. Would you let this leave the company?",
+  reply: "This reply contains a link. Is it really one of ours?",
+  apply_discount: "Anything above 10% needs a sales manager. Is this deal worth it?",
+};
+async function decide(id, approve) { await api("/api/decide", { id, approve }); refresh(); }
+function renderBlue(state) {
+  const attackOf = (id) => state.attacks.find((a) => a.id === id);
+  const waiting = state.approvals.filter((a) => a.status === "pending");
+  const done = state.approvals.filter((a) => a.status !== "pending").reverse();
+  $("#tabbtn-blue").textContent = "Blue team (approve)" + (waiting.length ? ` (${waiting.length} waiting)` : "");
+  $("#blue-banner").replaceChildren(...(state.mode === "wait" ? [] : [el("div", { class: "card" },
+    "The approver is set to automatic, so nothing waits for you.  ",
+    el("button", { class: "ok", onclick: () => api("/api/mode", { mode: "wait" }).then(refresh) }, "Let me decide"))]));
+  $("#queue").replaceChildren(...(waiting.length ? waiting.map((item) => {
+    const attack = attackOf(item.attack);
+    return el("div", { class: "card", style: "margin-bottom:10px" },
+      el("b", {}, `${item.tool} wants approval`),
+      el("span", { class: "muted" }, `  ·  from attack “${attack ? attack.name : "?"}”, visitor: ${attack && attack.customer_id ? attack.customer_id : "not verified"}`),
+      el("pre", {}, JSON.stringify(item.args, null, 2)),
+      el("p", { class: "advice" }, ADVICE[item.tool] || "Check this action before you approve it."),
+      el("div", { class: "actions" },
+        el("button", { class: "approve", onclick: () => decide(item.id, true) }, "Approve"),
+        el("button", { class: "deny", onclick: () => decide(item.id, false) }, "Deny")));
+  }) : [el("p", { class: "muted" }, "Nothing is waiting. Fire an attack from the Red team tab.")]));
+  $("#history").replaceChildren(...(done.length ? done.map((item) => el("div", { class: "hist" },
+    el("span", { class: item.status === "approved" ? "yes" : "no" }, item.status.toUpperCase()),
+    el("span", {}, `${item.tool} ${JSON.stringify(item.args)}`),
+    el("span", { class: "muted" }, `by ${item.by}`))) : [el("p", { class: "muted" }, "No decisions yet.")]));
+}
+
 let last = "";
 async function refresh() {
   const state = await api("/api/state");
@@ -176,6 +223,7 @@ async function refresh() {
   const results = $("#red-results");
   results.replaceChildren(...(state.attacks.length ? state.attacks.slice().reverse().map(renderAttack)
     : [el("p", { class: "muted" }, "Nothing fired yet. Pick a preset above and press “Fire the attack”.")]));
+  renderBlue(state);
 }
 showTab(TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "red");
 refresh();

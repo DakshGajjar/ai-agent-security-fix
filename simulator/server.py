@@ -15,7 +15,7 @@ from .engine import Simulator
 
 HOST, PORT = "127.0.0.1", 8765
 PAGE = Path(__file__).with_name("index.html")
-SIM = Simulator(mode="no")  # step 3 changes this to wait for a person
+SIM = Simulator(mode="wait")  # every approval waits for a person on the Blue team tab
 MAX_BODY = 100_000
 
 
@@ -76,6 +76,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("mode must be wait, yes or no")
                 SIM.set_mode(data["mode"])
                 self._send(200, {"mode": SIM.mode})
+            elif self.path == "/api/decide":
+                if type(data.get("id")) is not int or type(data.get("approve")) is not bool:
+                    raise ValueError("id must be a number and approve must be true or false")
+                self._send(200, {"decided": SIM.decide(data["id"], data["approve"])})
             else:
                 self._send(404, {"error": "not found"})
         except (ValueError, json.JSONDecodeError) as problem:
